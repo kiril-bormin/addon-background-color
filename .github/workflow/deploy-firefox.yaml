@@ -1,0 +1,70 @@
+name: Deploy Firefox
+
+on:
+  push:
+    tags:
+      - '*'
+
+jobs:
+  verify-tag-on-main:
+    runs-on: ubuntu-latest
+    outputs:
+      on_main: ${{ steps.check.outputs.on_main }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if tagged commit is on main
+        id: check
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "on_main=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on_main=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  sign-firefox:
+    needs: verify-tag-on-main
+    if: needs.verify-tag-on-main.outputs.on_main == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Lint
+        run: |
+          npm run compile
+          npm run lint:check
+
+      - name: Build Firefox extension
+        run: npm run build:firefox
+
+      - name: Sign Firefox extension (unlisted)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
+        run: |
+          npx --yes web-ext sign \
+            --source-dir .output/firefox-mv2 \
+            --artifacts-dir ./dist-artifacts \
+            --channel unlisted
+
+      - name: Upload signed Firefox artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-firefox-signed
+          path: ./dist-artifacts/*.xpi
+          if-no-files-found: error
