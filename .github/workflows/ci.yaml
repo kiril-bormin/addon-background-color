@@ -39,6 +39,7 @@ jobs:
         with:
           name: extension-chrome
           path: .output/*-chrome.zip
+          include-hidden-files: true
           if-no-files-found: error
 
       - name: Upload Firefox artifact
@@ -48,4 +49,5 @@ jobs:
           path: |
             .output/*-firefox.zip
             .output/*-sources.zip
+          include-hidden-files: true
           if-no-files-found: error
